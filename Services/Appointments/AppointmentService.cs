@@ -287,6 +287,13 @@ public class AppointmentService(
         }
 
         var diary = await appointmentRepository.CreateSeveralAppointmentsAsync(dto.Dates.ToArray(), dto.StartHour, dto.EndHour, dto.DurationId, dto.DoctorId, dto.SpecialityId, loggedUserId);
+
+        // create_diary devuelve -1 cuando detecta un solape al momento de insertar
+        // (otra agenda se creó entre la validación y el INSERT). La verificación
+        // atómica dentro de la función es la garantía real de no-solape.
+        if (diary == -1)
+            throw new ConflictException("El médico ya tiene una agenda programada en el horario y fechas seleccionadas.");
+
         return mapper.Map<int>(diary);
     }
 

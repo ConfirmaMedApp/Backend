@@ -81,6 +81,11 @@ public class AppointmentRepository(IDbConnectionFactory dbConnectionFactory) : R
                 UserId = userId
             });
 
+            // Si create_diary devolvió -1 (solape detectado) o 0 (nada creado),
+            // no hay citas nuevas a las que asignarles precio.
+            if (diary <= 0)
+                return diary;
+
             // Copia el precio (USD) del combo doctor+especialidad a las citas recién creadas.
             // Defensivo: si la columna price_usd aún no existe en la BD, no rompe la creación de la agenda.
             try

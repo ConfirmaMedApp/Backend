@@ -30,7 +30,7 @@ public class AppointmentAnnexService(IAppointmentAnnexRepository appointmentAnne
 
         var tasks = dtos.Select(async dto =>
         {
-            var cloudinaryUrl = await cloudinaryService.UploadDocumentAsync(dto.File, folder);
+            var cloudinaryUrl = await cloudinaryService.UploadAnnexAsync(dto.File, folder);
 
             var appointmentAnnex = mapper.Map<AppointmentAnnex>(dto);
             appointmentAnnex.File = cloudinaryUrl;

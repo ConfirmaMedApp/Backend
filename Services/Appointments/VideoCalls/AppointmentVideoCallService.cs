@@ -45,7 +45,7 @@ public class AppointmentVideoCallService(
         {
             var reusedToken = await dailyApi.CreateMeetingTokenAsync(
                 context.RoomName, patientDisplayName, exp, isOwner: false, ct);
-            return BuildResult(context.RoomUrl, reusedToken, exp);
+            return BuildResult(appointmentId, context.RoomUrl, reusedToken, exp);
         }
 
         var reserved = await usageRepository.TryReserveMonthlySlotAsync(
@@ -81,7 +81,7 @@ public class AppointmentVideoCallService(
         var patientToken = await dailyApi.CreateMeetingTokenAsync(
             roomName, patientDisplayName, exp, isOwner: false, ct);
 
-        return BuildResult(roomUrl, patientToken, exp);
+        return BuildResult(appointmentId, roomUrl, patientToken, exp);
     }
 
     public async Task<DoctorMeetingTokenResultDto> IssueDoctorTokenAsync(
@@ -130,7 +130,7 @@ public class AppointmentVideoCallService(
         var token = await dailyApi.CreateMeetingTokenAsync(
             context.RoomName, patientDisplayName, exp, isOwner: false, ct);
 
-        return $"{context.RoomUrl}?t={token}";
+        return BuildPatientLink(appointmentId, context.RoomUrl, token);
     }
 
     public async Task DeprovisionAsync(int appointmentId, CancellationToken ct = default)
@@ -150,11 +150,27 @@ public class AppointmentVideoCallService(
         return new DateTimeOffset(local, ColombiaOffset);
     }
 
-    private static AppointmentVideoProvisionResultDto BuildResult(string roomUrl, string patientToken, DateTimeOffset exp) =>
+    private AppointmentVideoProvisionResultDto BuildResult(int appointmentId, string roomUrl, string patientToken, DateTimeOffset exp) =>
         new()
         {
             RoomUrl = roomUrl,
-            PatientLink = $"{roomUrl}?t={patientToken}",
+            PatientLink = BuildPatientLink(appointmentId, roomUrl, patientToken),
             ExpiresAt = exp
         };
+
+    // Arma el enlace que recibe el paciente por correo. Con PatientAppBaseUrl configurado,
+    // apunta a nuestra página de teleconsulta (iframe de la llamada + envío de anexos) en lugar
+    // de abrir Daily directo. El join de Daily (room + token) viaja en el fragmento (#join=...)
+    // para que no quede en logs de servidor ni en el header Referer al cargar la página.
+    // Sin PatientAppBaseUrl, cae al enlace crudo de Daily (comportamiento anterior).
+    private string BuildPatientLink(int appointmentId, string roomUrl, string patientToken)
+    {
+        var joinUrl = $"{roomUrl}?t={patientToken}";
+
+        if (string.IsNullOrWhiteSpace(_settings.PatientAppBaseUrl))
+            return joinUrl;
+
+        var baseUrl = _settings.PatientAppBaseUrl.TrimEnd('/');
+        return $"{baseUrl}/teleconsulta/{appointmentId}#join={Uri.EscapeDataString(joinUrl)}";
+    }
 }

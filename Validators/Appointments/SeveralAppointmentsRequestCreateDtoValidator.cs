@@ -19,7 +19,25 @@ public class SeveralAppointmentsRequestCreateDtoValidator : AbstractValidator<Se
 
         RuleFor(x => x.DoctorId)
             .GreaterThan(0).WithMessage("Debe seleccionar un médico válido.");
-        
+
+        RuleFor(x => x.SpecialityId)
+            .GreaterThan(0).WithMessage("Debe seleccionar una especialidad válida.");
+
+        // No existen agendas gratuitas: el combo doctor+especialidad DEBE tener un precio
+        // configurado (> 0) antes de crear la agenda. Así evitamos turnos impagables que
+        // luego se tratarían silenciosamente como gratuitos al asignarlos.
+        RuleFor(x => x)
+            .MustAsync(async (dto, _) =>
+            {
+                if (dto.DoctorId <= 0 || dto.SpecialityId <= 0)
+                    return true; // lo cubren las reglas anteriores
+
+                var priceUsd = await appointmentRepository.GetDoctorSpecialityPriceUsdAsync(dto.DoctorId, dto.SpecialityId);
+                return priceUsd is > 0;
+            })
+            .WithMessage("El médico no tiene un precio configurado para esta especialidad. Define el precio antes de crear la agenda.")
+            .WithName("SpecialityId");
+
         RuleFor(x => x)
             .MustAsync(async (dto, _) =>
             {

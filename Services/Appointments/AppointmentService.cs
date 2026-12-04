@@ -47,6 +47,15 @@ public class AppointmentService(
             throw new ConflictException("La cita no está disponible para asignar");
         }
 
+        // No existen citas gratuitas: una cita sin precio configurado (> 0) es una mala
+        // configuración (p. ej. un turno viejo creado antes de exigir precio). Se valida ANTES
+        // de asignar para no dejar la cita medio-asignada, y se bloquea con un mensaje claro en
+        // vez de tratarla silenciosamente como gratuita.
+        var priceUsd = await appointmentPaymentService.GetAppointmentPriceUsdAsync(dto.AppointmentId);
+        if (priceUsd is not > 0)
+            throw new BadRequestException(
+                "La cita no tiene precio configurado para el doctor y la especialidad. Define el precio antes de asignarla.");
+
         // assignment_patient solo asigna si la cita sigue 'libre'; si otra persona
         // la tomó primero devuelve null y respondemos 409 en lugar de pisar la asignación.
         var appointment = await appointmentRepository.AssignAppointmentAsync(dto.AppointmentId, dto.PatientId, currentUserService.UserId)
@@ -58,59 +67,25 @@ public class AppointmentService(
         var officeId = userInfo!.Office.Id;
         var officeInfo = await officeService.GetByIdAsync(officeId);
 
-        string? videoCallLink = null;
+        // El video queda BLOQUEADO hasta que el pago se confirme: no se provisiona ni se envía
+        // su enlace en la asignación (ver AppointmentPaymentService.OnPaymentApprovedAsync).
+        const string? videoCallLink = null;
         if (patientInfo != null)
         {
-            // Regla de pago: si la cita tiene precio, se BLOQUEA el video. Generamos el enlace
-            // de pago y lo incluimos en el MISMO correo de asignación (sendEmail: false, sin
-            // correo aparte); el enlace de la videollamada NO se envía ni se provisiona hasta
-            // que el pago se confirme (ver AppointmentPaymentService.OnPaymentApprovedAsync).
-            // Si la cita es gratuita (sin precio), se mantiene el flujo anterior: se provisiona
-            // el video y su enlace va en el correo de confirmación.
+            // Toda cita tiene precio (validado arriba): se genera el enlace de pago y va en el
+            // MISMO correo de asignación (sendEmail: false, sin correo aparte).
             PaymentLinkResultDto? payment = null;
-            var requiresPayment = false;
             try
             {
-                var priceUsd = await appointmentPaymentService.GetAppointmentPriceUsdAsync(dto.AppointmentId);
-                requiresPayment = priceUsd is > 0;
+                payment = await appointmentPaymentService.GeneratePaymentLinkAsync(dto.AppointmentId, sendEmail: false);
             }
             catch (Exception ex)
             {
+                // El enlace falló (p. ej. Wompi caído): se mantiene el bloqueo del video; el correo
+                // va sin botón de pago y el admin puede regenerar el enlace con POST /payment-link.
                 logger.LogWarning(ex,
-                    "No se pudo determinar el precio de la cita {AppointmentId}; se tratará como gratuita",
+                    "No se pudo generar el enlace de pago de la cita {AppointmentId}; el correo irá sin botón de pago y el video queda bloqueado hasta pagar",
                     dto.AppointmentId);
-            }
-
-            if (requiresPayment)
-            {
-                try
-                {
-                    payment = await appointmentPaymentService.GeneratePaymentLinkAsync(dto.AppointmentId, sendEmail: false);
-                }
-                catch (Exception ex)
-                {
-                    // Cita de pago pero el enlace falló (p. ej. Wompi caído): se mantiene el
-                    // bloqueo del video; el admin puede regenerar el enlace con POST /payment-link.
-                    logger.LogWarning(ex,
-                        "No se pudo generar el enlace de pago de la cita {AppointmentId}; el correo irá sin botón de pago y el video queda bloqueado hasta pagar",
-                        dto.AppointmentId);
-                }
-            }
-            else
-            {
-                try
-                {
-                    var provision = await videoCallService.ProvisionForAsync(
-                        dto.AppointmentId,
-                        $"{patientInfo.Name} {patientInfo.Lastname}");
-                    videoCallLink = provision.PatientLink;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex,
-                        "No se pudo provisionar la videollamada para la cita {AppointmentId}; se enviará el correo sin link",
-                        dto.AppointmentId);
-                }
             }
 
             await SendConfirmationEmailAsync(patientInfo, officeInfo, appointmentInfo, videoCallLink, payment);

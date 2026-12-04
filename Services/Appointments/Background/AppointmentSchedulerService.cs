@@ -12,7 +12,7 @@ public class AppointmentSchedulerService(
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     // Minutos antes del inicio en que una cita sin pagar se cancela automáticamente.
-    private const int UnpaidCancelMinutesBefore = 15;
+    private const int UnpaidCancelMinutesBefore = 5;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -16,6 +16,10 @@ public interface IAppointmentRepository
         string startHour,
         string endHour,
         int doctorId);
+
+    // Precio (USD) configurado para el combo doctor+especialidad.
+    // Devuelve null si no existe la relación o no tiene precio asignado.
+    Task<decimal?> GetDoctorSpecialityPriceUsdAsync(int doctorId, int specialityId);
     
     Task<AppointmentFlatDto?> RescheduleToSlotAsync(int oldAppointmentId, int newAppointmentId, int? userId, string? note);
     Task<IEnumerable<(DateOnly CalendarDate, string StatusDay, string Color)>> GetOccupationAppointmentsPerMonthAsync(int year, int month, int? doctorId);

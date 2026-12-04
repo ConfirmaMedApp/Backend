@@ -5,7 +5,7 @@
 --
 -- Regla de negocio: una cita 'asignada' que NO esté pagada
 -- (payment_status <> 'PAID') se cancela automáticamente cuando faltan
--- `p_minutes_before` minutos (por defecto 15) para su hora de inicio.
+-- `p_minutes_before` minutos (por defecto 5) para su hora de inicio.
 -- El scheduler la ejecuta cada minuto ANTES de las transiciones por tiempo,
 -- así una cita impaga nunca llega a 'en_atencion'.
 --
@@ -15,7 +15,7 @@
 --   - el turno queda is_occuped=true (no se reutiliza), igual que cancel_appointment.
 -- =====================================================================
 
-CREATE OR REPLACE FUNCTION public.cancel_unpaid_appointments(p_minutes_before integer DEFAULT 15)
+CREATE OR REPLACE FUNCTION public.cancel_unpaid_appointments(p_minutes_before integer DEFAULT 5)
 RETURNS TABLE(appointment_id integer)
 LANGUAGE plpgsql
 AS $$

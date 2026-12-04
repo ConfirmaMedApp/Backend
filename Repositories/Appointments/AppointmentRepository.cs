@@ -113,6 +113,20 @@ public class AppointmentRepository(IDbConnectionFactory dbConnectionFactory) : R
         }, dbConnectionFactory);
     }
 
+    public Task<decimal?> GetDoctorSpecialityPriceUsdAsync(int doctorId, int specialityId)
+    {
+        const string query = """
+            SELECT price_usd
+            FROM doctors_has_specialities
+            WHERE doctor_id = @DoctorId AND speciality_id = @SpecialityId
+            LIMIT 1;
+            """;
+
+        return ExecuteSafeAsync(async conn =>
+            await conn.QueryFirstOrDefaultAsync<decimal?>(query, new { DoctorId = doctorId, SpecialityId = specialityId }),
+            dbConnectionFactory);
+    }
+
     public Task<bool> VerifyDuplicateAppointmentsAsync(string[] dates, string startHour, string endHour, int doctorId)
     {
         const string query = "SELECT * FROM check_diary_conflict(@Dates::date[], @StartHour::time, @EndHour::time, @DoctorId);";
